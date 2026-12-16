@@ -35,43 +35,58 @@ function CharacterSelection({
   // Reference the display-name input.
   const nameInputRef = useRef<HTMLInputElement>(null)
 
-  // Stores the verification token returned by Cloudflare.
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  // Controls when Turnstile executes verification.
+  const [shouldExecute, setShouldExecute] = useState(false)
+  const [isVerifying, setIsVerifying] = useState(false)
   const [turnstileError, setTurnstileError] = useState(false)
 
-  // Forces Turnstile to create a fresh widget after each join attempt.
+  // Forces Turnstile to create a fresh widget after each attempt.
   const [turnstileKey, setTurnstileKey] = useState(0)
 
-  // Handles successful Turnstile verification.
-  function handleTurnstileVerify(token: string) {
-    setTurnstileToken(token)
+  // Handles successful verification and proceeds with joining.
+  async function handleTurnstileVerify(token: string) {
+    setShouldExecute(false)
     setTurnstileError(false)
+
+    try {
+      await onJoin(token)
+    } finally {
+      setIsVerifying(false)
+      setTurnstileKey((key) => key + 1)
+    }
   }
 
-  // Clears the token when it expires.
+  // Handles expired verification tokens.
   function handleTurnstileExpire() {
-    setTurnstileToken(null)
+    setShouldExecute(false)
+    setIsVerifying(false)
+    setTurnstileError(true)
+    setTurnstileKey((key) => key + 1)
   }
 
   // Handles errors loading or completing verification.
   function handleTurnstileError() {
-    setTurnstileToken(null)
+    setShouldExecute(false)
+    setIsVerifying(false)
     setTurnstileError(true)
+    setTurnstileKey((key) => key + 1)
   }
 
-  // Join the game and reset Turnstile after the attempt finishes.
-  async function handleJoin() {
-    if (!isDevelopment && !turnstileToken) {
+  // Starts the join flow.
+  function handleJoin() {
+    // Prevent duplicate join attempts.
+    if (isJoining || isVerifying) {
       return
     }
 
-    try {
-      await onJoin(turnstileToken ?? '')
-    } finally {
-      setTurnstileToken(null)
-      setTurnstileError(false)
-      setTurnstileKey((key) => key + 1)
+    if (isDevelopment) {
+      void onJoin('')
+      return
     }
+
+    setTurnstileError(false)
+    setIsVerifying(true)
+    setShouldExecute(true)
   }
 
   // Clear any existing text selection when joining begins.
@@ -86,7 +101,7 @@ function CharacterSelection({
     <section
       className="character-selection"
       ref={selectionViewportRef}
-      aria-busy={isJoining}
+      aria-busy={isJoining || isVerifying}
     >
       <div
         className="character-selection-stage"
@@ -158,20 +173,13 @@ function CharacterSelection({
             </div>
 
             {!isDevelopment && (
-              <div className="turnstile-field">
-                <Turnstile
-                  key={turnstileKey}
-                  onVerify={handleTurnstileVerify}
-                  onExpire={handleTurnstileExpire}
-                  onError={handleTurnstileError}
-                />
-
-                {turnstileError && (
-                  <p className="turnstile-error" role="alert">
-                    Verification unavailable. Please try again.
-                  </p>
-                )}
-              </div>
+              <Turnstile
+                key={turnstileKey}
+                shouldExecute={shouldExecute}
+                onVerify={handleTurnstileVerify}
+                onExpire={handleTurnstileExpire}
+                onError={handleTurnstileError}
+              />
             )}
 
             {/* Join Game button */}
@@ -183,13 +191,24 @@ function CharacterSelection({
                 !canJoin ||
                 !characterType ||
                 !displayName.trim() ||
-                (!isDevelopment && !turnstileToken) ||
-                isJoining
+                isJoining ||
+                isVerifying
               }
             >
-              {isJoining ? 'Joining...' : 'Join Game'}
+              {isJoining
+                ? 'Joining...'
+                : isVerifying
+                  ? 'Verifying...'
+                  : 'Join Game'}
             </button>
           </div>
+
+          {/* Display Turnstile errors independently of the main content. */}
+          {turnstileError && (
+            <p className="turnstile-error" role="alert">
+              Verification unavailable. Please try again.
+            </p>
+          )}
 
           {/* Display join errors independently of the main content. */}
           <p
