@@ -51,6 +51,50 @@ const joinAttempts = new Map<string, { count: number; windowStart: number }>()
 
 let lastJoinCleanup = 0
 
+// Verify a Turnstile token using Cloudflare's Siteverify API.
+export async function verifyTurnstileToken(token: unknown): Promise<boolean> {
+  const secretKey = process.env.TURNSTILE_SECRET_KEY
+
+  // Reject verification if the token or server secret is missing.
+  if (typeof token !== 'string' || !token || !secretKey) {
+    return false
+  }
+
+  try {
+    const response = await fetch(
+      'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          secret: secretKey,
+          response: token,
+        }),
+        signal: AbortSignal.timeout(10000),
+      },
+    )
+
+    // Reject unsuccessful HTTP responses.
+    if (!response.ok) {
+      return false
+    }
+
+    const result: { success?: boolean; hostname?: string } =
+      await response.json()
+
+    // Only accept valid tokens issued for the expected hostname.
+    return (
+      result.success === true &&
+      result.hostname === process.env.TURNSTILE_EXPECTED_HOSTNAME
+    )
+  } catch {
+    // Reject verification if the request fails or times out.
+    return false
+  }
+}
+
 export class GameRoom extends Room<{ state: GameRoomState }> {
   // Maximum number of players allowed in one room.
   maxClients = 20
@@ -352,46 +396,60 @@ export class GameRoom extends Room<{ state: GameRoomState }> {
   }
 
   // Validate and rate-limit incoming room joins.
-  async onAuth(_client: Client, _options: unknown, context: { ip?: string }) {
-    // Skip join rate limiting during automated tests.
-    if (process.env.NODE_ENV === 'test') {
+  async onAuth(_client: Client, options: unknown, context: { ip?: string }) {
+    // Skip Turnstile verification during local development and automated tests.
+    if (
+      process.env.NODE_ENV === 'development' ||
+      process.env.NODE_ENV === 'test'
+    ) {
       return true
     }
 
     const ip = context.ip
-
-    // Allow the join if Colyseus cannot determine the client's IP.
-    if (!ip) {
-      return true
-    }
-
     const now = Date.now()
 
-    // Periodically remove expired IP entries.
-    if (now - lastJoinCleanup >= JOIN_RATE_WINDOW_MS) {
-      for (const [ip, attempts] of joinAttempts) {
-        if (now - attempts.windowStart >= JOIN_RATE_WINDOW_MS) {
-          joinAttempts.delete(ip)
+    if (ip) {
+      // Periodically remove expired IP entries.
+      if (now - lastJoinCleanup >= JOIN_RATE_WINDOW_MS) {
+        for (const [storedIp, attempts] of joinAttempts) {
+          if (now - attempts.windowStart >= JOIN_RATE_WINDOW_MS) {
+            joinAttempts.delete(storedIp)
+          }
         }
+
+        lastJoinCleanup = now
       }
 
-      lastJoinCleanup = now
+      const attempts = joinAttempts.get(ip)
+
+      // Start a new rate-limit window when needed.
+      if (!attempts || now - attempts.windowStart >= JOIN_RATE_WINDOW_MS) {
+        joinAttempts.set(ip, { count: 1, windowStart: now })
+      } else {
+        // Reject clients that exceed the allowed number of attempts.
+        if (attempts.count >= MAX_JOIN_ATTEMPTS) {
+          throw new ServerError(
+            429,
+            'Too many join attempts. Please try again.',
+          )
+        }
+
+        attempts.count++
+      }
     }
 
-    const attempts = joinAttempts.get(ip)
+    // Extract the Turnstile token from the join options.
+    const token =
+      typeof options === 'object' &&
+      options !== null &&
+      'turnstileToken' in options
+        ? options.turnstileToken
+        : undefined
 
-    // Start a new rate-limit window when needed.
-    if (!attempts || now - attempts.windowStart >= JOIN_RATE_WINDOW_MS) {
-      joinAttempts.set(ip, { count: 1, windowStart: now })
-      return true
+    // Require successful server-side verification before allowing the join.
+    if (!(await verifyTurnstileToken(token))) {
+      throw new ServerError(403, 'Verification failed. Please try again.')
     }
-
-    // Reject clients that exceed the allowed number of attempts.
-    if (attempts.count >= MAX_JOIN_ATTEMPTS) {
-      throw new ServerError(429, 'Too many join attempts. Please try again.')
-    }
-
-    attempts.count++
 
     return true
   }

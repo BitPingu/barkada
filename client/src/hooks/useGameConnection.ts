@@ -224,8 +224,8 @@ function useGameConnection() {
     setConnectionError,
   })
 
-  // Join the game using the selected character type and display name.
-  async function joinGame() {
+  // Join the game using the selected character type, display name, and verification token.
+  async function joinGame(turnstileToken: string) {
     // Clear any previous join error.
     setJoinError(null)
 
@@ -247,10 +247,11 @@ function useGameConnection() {
     setIsJoining(true)
 
     try {
-      // Join the room and send the selected character type.
+      // Join the room and send the selected character type and verification token.
       const connection = await client.join('main_room', {
         characterType,
         displayName: trimmedDisplayName,
+        turnstileToken,
       })
 
       setIsDisconnected(false)

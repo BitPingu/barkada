@@ -38,10 +38,10 @@ function App() {
   const shouldShowLeaveDialog =
     isLeaveDialogOpen && !isDisconnected && !isReconnecting && !connectionError
 
-  // Reset the leave dialog when starting a new game session.
-  function handleJoinGame() {
+  // Join the game using the verified Turnstile token.
+  function handleJoinGame(turnstileToken: string): Promise<void> {
     setIsLeaveDialogOpen(false)
-    void joinGame()
+    return joinGame(turnstileToken)
   }
 
   // Open the leave game confirmation dialog.
