@@ -1,6 +1,7 @@
 import type { CharacterType } from '../../game/objects/PlayerCharacter'
 import CharacterPreview from '../../game/CharacterPreview'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import Turnstile from '../Turnstile/Turnstile'
 import useScaledStage from '../../hooks/useScaledStage'
 import './CharacterSelection.css'
 
@@ -12,7 +13,7 @@ type CharacterSelectionProps = {
   isJoining: boolean
   canJoin: boolean
   joinError: string | null
-  onJoin: () => void
+  onJoin: (token: string) => Promise<void>
 }
 
 function CharacterSelection({
@@ -25,6 +26,8 @@ function CharacterSelection({
   joinError,
   onJoin,
 }: CharacterSelectionProps) {
+  const isDevelopment = import.meta.env.DEV
+
   // Scale the character-selection layout to fit the available space.
   const { containerRef: selectionViewportRef, scale } =
     useScaledStage<HTMLElement>()
@@ -32,28 +35,67 @@ function CharacterSelection({
   // Reference the display-name input.
   const nameInputRef = useRef<HTMLInputElement>(null)
 
+  // Stores the verification token returned by Cloudflare.
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const [turnstileError, setTurnstileError] = useState(false)
+
+  // Forces Turnstile to create a fresh widget after each join attempt.
+  const [turnstileKey, setTurnstileKey] = useState(0)
+
+  // Handles successful Turnstile verification.
+  function handleTurnstileVerify(token: string) {
+    setTurnstileToken(token)
+    setTurnstileError(false)
+  }
+
+  // Clears the token when it expires.
+  function handleTurnstileExpire() {
+    setTurnstileToken(null)
+  }
+
+  // Handles errors loading or completing verification.
+  function handleTurnstileError() {
+    setTurnstileToken(null)
+    setTurnstileError(true)
+  }
+
+  // Join the game and reset Turnstile after the attempt finishes.
+  async function handleJoin() {
+    if (!isDevelopment && !turnstileToken) {
+      return
+    }
+
+    try {
+      await onJoin(turnstileToken ?? '')
+    } finally {
+      setTurnstileToken(null)
+      setTurnstileError(false)
+      setTurnstileKey((key) => key + 1)
+    }
+  }
+
   // Clear any existing text selection when joining begins.
   useEffect(() => {
     if (isJoining) {
-      // Remove any selected text from the page.
       window.getSelection()?.removeAllRanges()
-
-      // Remove focus from the display-name input.
       nameInputRef.current?.blur()
     }
   }, [isJoining])
 
   return (
-    <section className="character-selection" ref={selectionViewportRef}>
+    <section
+      className="character-selection"
+      ref={selectionViewportRef}
+      aria-busy={isJoining}
+    >
       <div
         className="character-selection-stage"
         style={{
-          transform: `translate(-50%, -50%) scale(${scale})`,
+          transform: `translate(-50%, -50%) scale(${scale * 0.94})`,
         }}
       >
         <div className="character-selection-group">
           <div className="character-selection-content">
-            {/* Welcome heading */}
             <h2>Welcome to barkada!</h2>
 
             {/* Character selection */}
@@ -115,13 +157,34 @@ function CharacterSelection({
               />
             </div>
 
+            {!isDevelopment && (
+              <div className="turnstile-field">
+                <Turnstile
+                  key={turnstileKey}
+                  onVerify={handleTurnstileVerify}
+                  onExpire={handleTurnstileExpire}
+                  onError={handleTurnstileError}
+                />
+
+                {turnstileError && (
+                  <p className="turnstile-error" role="alert">
+                    Verification unavailable. Please try again.
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Join Game button */}
             <button
               type="button"
               className="join-button"
-              onClick={onJoin}
+              onClick={handleJoin}
               disabled={
-                !canJoin || !characterType || !displayName.trim() || isJoining
+                !canJoin ||
+                !characterType ||
+                !displayName.trim() ||
+                (!isDevelopment && !turnstileToken) ||
+                isJoining
               }
             >
               {isJoining ? 'Joining...' : 'Join Game'}

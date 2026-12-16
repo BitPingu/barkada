@@ -224,8 +224,8 @@ function useGameConnection() {
     setConnectionError,
   })
 
-  // Join the game using the selected character type and display name.
-  async function joinGame() {
+  // Join the game using the selected character type, display name, and verification token.
+  async function joinGame(turnstileToken: string) {
     // Clear any previous join error.
     setJoinError(null)
 
@@ -247,10 +247,11 @@ function useGameConnection() {
     setIsJoining(true)
 
     try {
-      // Join the room and send the selected character type.
+      // Join the room and send the selected character type and verification token.
       const connection = await client.join('main_room', {
         characterType,
         displayName: trimmedDisplayName,
+        turnstileToken,
       })
 
       setIsDisconnected(false)
@@ -272,8 +273,10 @@ function useGameConnection() {
           ? error.code
           : undefined
 
-      // Handle a full room separately from other connection errors.
-      if (errorCode === 521) {
+      // Handle specific room-join errors.
+      if (errorCode === 429) {
+        setJoinError('Too many join attempts. Please try again later.')
+      } else if (errorCode === 521) {
         setJoinError('Sorry! The server is currently full.')
       } else {
         setJoinError('Unable to join. Please try again.')
