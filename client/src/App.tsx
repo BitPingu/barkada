@@ -102,6 +102,17 @@ function App() {
         onReturn={returnToCharacterSelection}
         onScaleChange={setInterfaceScale}
       />
+
+      {/* Footer */}
+      <footer className="app-footer">
+        <a
+          href="https://gavin-eugenio.onrender.com"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          © {new Date().getFullYear()} Gavin Eugenio
+        </a>
+      </footer>
     </main>
   )
 }

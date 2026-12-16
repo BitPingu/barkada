@@ -34,12 +34,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   background: #3978c6;
   color: #fff;
-  font-size: 25px;
+  font-size: 21px;
   font-weight: 800;
   line-height: 1;
   padding-left: 1px;
@@ -49,9 +49,9 @@
 .brand h1 {
   margin: 0;
   color: #26384b;
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.8px;
+  letter-spacing: -0.6px;
 }
 
 /* Leave Game button */
@@ -216,13 +216,13 @@
   .brand-mark {
     width: 36px;
     height: 36px;
-    font-size: 20px;
+    font-size: 21px;
     padding-left: 1px;
     padding-top: 1px;
   }
 
   .brand h1 {
-    font-size: 22px;
+    font-size: 24px;
   }
 
   .connection-status {
