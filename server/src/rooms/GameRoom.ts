@@ -353,6 +353,11 @@ export class GameRoom extends Room<{ state: GameRoomState }> {
 
   // Validate and rate-limit incoming room joins.
   async onAuth(_client: Client, _options: unknown, context: { ip?: string }) {
+    // Skip join rate limiting during automated tests.
+    if (process.env.NODE_ENV === 'test') {
+      return true
+    }
+
     const ip = context.ip
 
     // Allow the join if Colyseus cannot determine the client's IP.

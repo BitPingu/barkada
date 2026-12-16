@@ -272,8 +272,10 @@ function useGameConnection() {
           ? error.code
           : undefined
 
-      // Handle a full room separately from other connection errors.
-      if (errorCode === 521) {
+      // Handle specific room-join errors.
+      if (errorCode === 429) {
+        setJoinError('Too many join attempts. Please try again later.')
+      } else if (errorCode === 521) {
         setJoinError('Sorry! The server is currently full.')
       } else {
         setJoinError('Unable to join. Please try again.')
