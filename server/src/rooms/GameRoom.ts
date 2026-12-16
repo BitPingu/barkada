@@ -42,6 +42,15 @@ const INACTIVITY_CHECK_INTERVAL_MS = 1000
 // Custom close code for inactivity disconnections.
 const INACTIVITY_DISCONNECT_CODE = 4020
 
+// Maximum room-join attempts allowed per IP within the time window.
+const MAX_JOIN_ATTEMPTS = 10
+const JOIN_RATE_WINDOW_MS = 60 * 1000
+
+// Tracks room-join attempts by client IP.
+const joinAttempts = new Map<string, { count: number; windowStart: number }>()
+
+let lastJoinCleanup = 0
+
 export class GameRoom extends Room<{ state: GameRoomState }> {
   // Maximum number of players allowed in one room.
   maxClients = 20
@@ -340,6 +349,46 @@ export class GameRoom extends Room<{ state: GameRoomState }> {
         client.send('inactivity-reset')
       }
     })
+  }
+
+  // Validate and rate-limit incoming room joins.
+  async onAuth(_client: Client, _options: unknown, context: { ip?: string }) {
+    const ip = context.ip
+
+    // Allow the join if Colyseus cannot determine the client's IP.
+    if (!ip) {
+      return true
+    }
+
+    const now = Date.now()
+
+    // Periodically remove expired IP entries.
+    if (now - lastJoinCleanup >= JOIN_RATE_WINDOW_MS) {
+      for (const [ip, attempts] of joinAttempts) {
+        if (now - attempts.windowStart >= JOIN_RATE_WINDOW_MS) {
+          joinAttempts.delete(ip)
+        }
+      }
+
+      lastJoinCleanup = now
+    }
+
+    const attempts = joinAttempts.get(ip)
+
+    // Start a new rate-limit window when needed.
+    if (!attempts || now - attempts.windowStart >= JOIN_RATE_WINDOW_MS) {
+      joinAttempts.set(ip, { count: 1, windowStart: now })
+      return true
+    }
+
+    // Reject clients that exceed the allowed number of attempts.
+    if (attempts.count >= MAX_JOIN_ATTEMPTS) {
+      throw new ServerError(429, 'Too many join attempts. Please try again.')
+    }
+
+    attempts.count++
+
+    return true
   }
 
   // When a player joins.
