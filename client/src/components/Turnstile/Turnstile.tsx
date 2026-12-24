@@ -10,7 +10,6 @@ type TurnstileProps = {
 
 type TurnstileRenderOptions = {
   sitekey: string
-  size: 'invisible'
   execution: 'execute'
   callback: (token: string) => void
   'expired-callback': () => void
@@ -74,15 +73,13 @@ function Turnstile({
       try {
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          size: 'invisible',
           execution: 'execute',
           callback: (token) => callbacksRef.current.onVerify(token),
           'expired-callback': () => {
             resetWidget()
             callbacksRef.current.onExpire()
           },
-          'error-callback': (errorCode) => {
-            console.error('Turnstile error:', errorCode)
+          'error-callback': () => {
             resetWidget()
             callbacksRef.current.onError()
           },
