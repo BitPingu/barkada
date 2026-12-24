@@ -14,7 +14,7 @@ type TurnstileRenderOptions = {
   execution: 'execute'
   callback: (token: string) => void
   'expired-callback': () => void
-  'error-callback': () => void
+  'error-callback': (errorCode: number) => void
 }
 
 type TurnstileApi = {
@@ -81,7 +81,8 @@ function Turnstile({
             resetWidget()
             callbacksRef.current.onExpire()
           },
-          'error-callback': () => {
+          'error-callback': (errorCode) => {
+            console.error('Turnstile error:', errorCode)
             resetWidget()
             callbacksRef.current.onError()
           },
